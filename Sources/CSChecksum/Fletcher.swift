@@ -10,6 +10,14 @@
 // https://github.com/google/wuffs/blob/main/std/adler32/common_up_arm_neon.wuffs
 
 struct Fletcher {
+    // Fletcher-64: after a chunk of N words, the 64-bit high sum is below (2^32 - 1) * (N + 1) * (N + 2) / 2, which
+    // fits in 64 bits for N <= 92680 words, i.e. 23170 SIMD4<UInt32> vectors.
+    private static let fletcher64VectorsPerChunk = 23170
+
+    // Adler-32: each lane of the UInt16 column sums gains up to 255 per SIMD16<UInt8> vector, so it can take at most
+    // 257 vectors (257 * 255 = 65535). zlib's NMAX (5552 bytes, or 347 vectors) only bounds the 32-bit sums.
+    private static let adler32VectorsPerChunk = 257
+
     static func fletcher64(
         bytes: UnsafeRawBufferPointer,
         lowSum: UInt64 = 0,
@@ -57,8 +65,8 @@ struct Fletcher {
         lo %= modValue
         hi %= modValue
 
-        for i in stride(from: vectors.startIndex, to: vectors.endIndex, by: 347) {
-            let chunk = vectors[i...].prefix(92681)
+        for i in stride(from: vectors.startIndex, to: vectors.endIndex, by: self.fletcher64VectorsPerChunk) {
+            let chunk = vectors[i...].prefix(self.fletcher64VectorsPerChunk)
 
             hi &+= lo &* UInt64(truncatingIfNeeded: chunk.count &<< 2)
 
@@ -121,8 +129,8 @@ struct Fletcher {
         lo %= modValue
         hi %= modValue
 
-        for i in stride(from: vectors.startIndex, to: vectors.endIndex, by: 347) {
-            let chunk = vectors[i...].prefix(347)
+        for i in stride(from: vectors.startIndex, to: vectors.endIndex, by: self.adler32VectorsPerChunk) {
+            let chunk = vectors[i...].prefix(self.adler32VectorsPerChunk)
 
             hi &+= lo &* UInt64(truncatingIfNeeded: chunk.count &<< 4)
 
