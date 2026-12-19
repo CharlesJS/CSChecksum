@@ -96,9 +96,11 @@ private func nativeBytes(_ value: some FixedWidthInteger) -> [UInt8] {
     withUnsafeBytes(of: value) { Array($0) }
 }
 
-// Adler-32 chunks are 257 x 16 bytes (4112); Fletcher-64 chunks are 23170 x 16 bytes (370720).
+// Adler-32 chunks are 344 x 16 bytes (5504); Fletcher-64 chunks are 23170 x 16 bytes (370720).
 // The sizes just past each limit catch a chunk constant that is too large.
-let referenceTestSizes = [0, 1, 3, 4, 15, 16, 17, 4088, 4112, 4128, 5552, 5568, 10_240, 65_536, 370_720, 370_736, 1 << 20]
+let referenceTestSizes = [
+    0, 1, 3, 4, 15, 16, 17, 4088, 4112, 4128, 5488, 5504, 5520, 5552, 5568, 10_240, 65_536, 370_720, 370_736, 1 << 20
+]
 let referenceTestOffsets = [0, 1, 4, 12]
 
 @Test(arguments: BytePattern.allCases, referenceTestSizes)
