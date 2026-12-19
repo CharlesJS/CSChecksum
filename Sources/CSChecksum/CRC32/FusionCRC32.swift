@@ -33,7 +33,7 @@ public struct FusionCRC32 {
         var acc: UInt32 = 0x80000000 &>> (n & 31)
 
         for _ in 0..<(n &>> 5) {
-            acc = __crc32w(acc, 0)
+            acc = crc32w(acc, 0)
         }
 
         while true {
@@ -44,7 +44,7 @@ public struct FusionCRC32 {
 
             let x = vreinterpret_p8_p64(vmov_n_u64(UInt64(acc)))
             let quad = vreinterpretq_u64_p16(vmull_p8(x, x)).x
-            acc = __crc32d(0, quad &<< low)
+            acc = crc32d(0, quad &<< low)
         }
 
         return acc
@@ -63,7 +63,7 @@ public struct FusionCRC32 {
 
         let toAlign = min(aligned - baseAddress, bytes.count)
         for byte in bytes.prefix(toAlign) {
-            crc0 = __crc32b(crc0, byte)
+            crc0 = crc32b(crc0, byte)
         }
 
         var quads = bytes[toAlign...].bindMemory(to: UInt64.self)
@@ -118,12 +118,12 @@ public struct FusionCRC32 {
                     x7 = eor3(x7, y7, (vecsPtr + 7).pointee)
                     x8 = eor3(x8, y8, (vecsPtr + 8).pointee)
 
-                    crc0 = __crc32d(crc0, quadsPtr.pointee)
-                    crc1 = __crc32d(crc1, (quadsPtr + klen).pointee)
-                    crc2 = __crc32d(crc2, (quadsPtr + klen * 2).pointee)
-                    crc0 = __crc32d(crc0, (quadsPtr + 1).pointee)
-                    crc1 = __crc32d(crc1, (quadsPtr + klen + 1).pointee)
-                    crc2 = __crc32d(crc2, (quadsPtr + klen * 2 + 1).pointee)
+                    crc0 = crc32d(crc0, quadsPtr.pointee)
+                    crc1 = crc32d(crc1, (quadsPtr + klen).pointee)
+                    crc2 = crc32d(crc2, (quadsPtr + klen * 2).pointee)
+                    crc0 = crc32d(crc0, (quadsPtr + 1).pointee)
+                    crc1 = crc32d(crc1, (quadsPtr + klen + 1).pointee)
+                    crc2 = crc32d(crc2, (quadsPtr + klen * 2 + 1).pointee)
 
                     quadsPtr += 2
                     vecsPtr += 9
@@ -154,12 +154,12 @@ public struct FusionCRC32 {
                 x0 = eor3(x0, y0, x4)
 
                 // Final scalar chunk.
-                crc0 = __crc32d(crc0, quadsPtr.pointee)
-                crc1 = __crc32d(crc1, (quadsPtr + klen).pointee)
-                crc2 = __crc32d(crc2, (quadsPtr + klen * 2).pointee)
-                crc0 = __crc32d(crc0, (quadsPtr + 1).pointee)
-                crc1 = __crc32d(crc1, (quadsPtr + klen + 1).pointee)
-                crc2 = __crc32d(crc2, (quadsPtr + klen * 2 + 1).pointee)
+                crc0 = crc32d(crc0, quadsPtr.pointee)
+                crc1 = crc32d(crc1, (quadsPtr + klen).pointee)
+                crc2 = crc32d(crc2, (quadsPtr + klen * 2).pointee)
+                crc0 = crc32d(crc0, (quadsPtr + 1).pointee)
+                crc1 = crc32d(crc1, (quadsPtr + klen + 1).pointee)
+                crc2 = crc32d(crc2, (quadsPtr + klen * 2 + 1).pointee)
 
                 let vc0 = crc_shift(crc0, UInt64(klen) * 16 + UInt64(blk) * 144)
                 let vc1 = crc_shift(crc1, UInt64(klen) * 8 + UInt64(blk) * 144)
@@ -167,8 +167,8 @@ public struct FusionCRC32 {
 
                 let vc = eor3(vc0, vc1, vc2).x
                 // Reduce 128 bits to 32 bits, and multiply by x^32.
-                crc0 = __crc32d(0, x0.x)
-                crc0 = __crc32d(crc0, vc ^ x0.y)
+                crc0 = crc32d(0, x0.x)
+                crc0 = crc32d(crc0, vc ^ x0.y)
 
                 return Int(bitPattern: vecsPtr) - Int(bitPattern: baseAddress)
             }
@@ -185,9 +185,9 @@ public struct FusionCRC32 {
 
             // Main loop.
             for (q0, (q1, q2)) in triples {
-                crc0 = __crc32d(crc0, q0)
-                crc1 = __crc32d(crc1, q1)
-                crc2 = __crc32d(crc2, q2)
+                crc0 = crc32d(crc0, q0)
+                crc1 = crc32d(crc1, q1)
+                crc2 = crc32d(crc2, q2)
             }
 
             let vc0 = crc_shift(crc0, (UInt64(klen) &* 2 &+ 1) &* 8)
@@ -195,17 +195,17 @@ public struct FusionCRC32 {
             let vc = (vc0 ^ vc1).x
 
             // Final 8 bytes.
-            crc0 = __crc32d(crc2, quads[(klen &* 3)] ^ vc)
+            crc0 = crc32d(crc2, quads[(klen &* 3)] ^ vc)
 
             quads = UnsafeBufferPointer(rebasing: quads[((klen &* 3) &+ 1)...])
         }
 
         for quad in quads {
-            crc0 = __crc32d(crc0, quad)
+            crc0 = crc32d(crc0, quad)
         }
 
         for byte in bytes.suffix((bytes.count - toAlign) % 8) {
-            crc0 = __crc32b(crc0, byte)
+            crc0 = crc32b(crc0, byte)
         }
 
         return ~crc0
@@ -217,4 +217,4 @@ public struct FusionCRC32 {
         fatalError("Not supported on this platform")
     }
 }
-#endif // arm64 && canImport(Darwin)
+#endif
