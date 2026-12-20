@@ -20,7 +20,6 @@ let package = Package(
     traits: [
         "Crypto",
         "Foundation",
-        "ZLib"
     ],
     dependencies: [
         .package(url: "https://github.com/apple/swift-crypto.git", "1.0.0"..<"6.0.0"),

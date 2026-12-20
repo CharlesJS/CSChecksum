@@ -11,5 +11,5 @@ jobs:
     uses: CharlesJS/shared-workflows/.github/workflows/ci.yml@main
     with: 
       setup_filesystems: true
-      traits: '["all", "none", "Foundation", "ZLib", "Crypto"]'
+      traits: '["all", "none", "Foundation", "Crypto"]'
 
