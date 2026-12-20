@@ -2,25 +2,6 @@
 
 import PackageDescription
 
-#if arch(x86_64)
-let swiftSettings: [PackageDescription.SwiftSetting]? = [
-    .unsafeFlags([
-        "-Xcc", "-Xclang", "-Xcc", "-target-feature", "-Xcc", "-Xclang", "-Xcc", "+sse4.2",
-        "-Xcc", "-Xclang", "-Xcc", "-target-feature", "-Xcc", "-Xclang", "-Xcc", "+pclmul",
-    ])
-]
-#else
-let swiftSettings: [PackageDescription.SwiftSetting]? = nil
-#endif
-
-#if arch(arm64) && !canImport(Darwin)
-let cSettings: [PackageDescription.CSetting]? = [.unsafeFlags(["-march=armv8-a+crc+crypto+sha3"])]
-#elseif arch(x86_64) && !canImport(Darwin)
-let cSettings: [PackageDescription.CSetting]? = [.unsafeFlags(["-msse4.2", "-mpclmul"])]
-#else
-let cSettings: [PackageDescription.CSetting]? = nil
-#endif
-
 let package = Package(
     name: "CSChecksum",
     platforms: [
@@ -39,7 +20,6 @@ let package = Package(
     traits: [
         "Crypto",
         "Foundation",
-        "ZLib"
     ],
     dependencies: [
         .package(url: "https://github.com/apple/swift-crypto.git", "1.0.0"..<"6.0.0"),
@@ -49,7 +29,6 @@ let package = Package(
     targets: [
         .target(
             name: "asm",
-            cSettings: cSettings
         ),
         .target(
             name: "CSChecksum",
@@ -59,8 +38,6 @@ let package = Package(
                 .product(name: "Crypto", package: "swift-crypto", condition: .when(traits: ["Crypto"])),
                 .product(name: "SystemPackage", package: "swift-system", condition: .when(platforms: [.linux]))
             ],
-            cSettings: cSettings,
-            swiftSettings: swiftSettings
         ),
         .testTarget(
             name: "CSChecksumTests",

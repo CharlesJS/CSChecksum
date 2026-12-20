@@ -10,6 +10,9 @@
 // https://github.com/google/wuffs/blob/main/std/adler32/common_up_arm_neon.wuffs
 
 struct Fletcher {
+    private static let fletcher64VectorsPerChunk = 23170
+    private static let adler32VectorsPerChunk = 344
+
     static func fletcher64(
         bytes: UnsafeRawBufferPointer,
         lowSum: UInt64 = 0,
@@ -45,7 +48,7 @@ struct Fletcher {
     ) -> (lowSum: UInt64, highSum: UInt64) {
         let modValue = UInt64(UInt32.max)
 
-        let (prefix, vectors, suffix) = self.realignBuffer(buffer, to: SIMD4<UInt32>.self)
+        let (prefix, vectors, suffix) = self.realignBuffer(buffer, to: SIMD4<UInt32>.self, groupSize: 1)
 
         var lo = lowSum
         var hi = highSum
@@ -57,8 +60,8 @@ struct Fletcher {
         lo %= modValue
         hi %= modValue
 
-        for i in stride(from: vectors.startIndex, to: vectors.endIndex, by: 347) {
-            let chunk = vectors[i...].prefix(92681)
+        for i in stride(from: vectors.startIndex, to: vectors.endIndex, by: self.fletcher64VectorsPerChunk) {
+            let chunk = vectors[i...].prefix(self.fletcher64VectorsPerChunk)
 
             hi &+= lo &* UInt64(truncatingIfNeeded: chunk.count &<< 2)
 
@@ -109,7 +112,7 @@ struct Fletcher {
     static func adler32(bytes: UnsafeRawBufferPointer, initialValue: UInt32 = 1) -> UInt32 {
         let modValue: UInt64 = 65521
 
-        let (prefix, vectors, suffix) = self.realignBuffer(bytes, to: SIMD16<UInt8>.self)
+        let (prefix, vectors, suffix) = self.realignBuffer(bytes, to: SIMD16<UInt8>.self, groupSize: 4)
 
         var lo = UInt64(truncatingIfNeeded: initialValue & 0xffff)
         var hi = UInt64(truncatingIfNeeded: initialValue &>> 16)
@@ -121,8 +124,8 @@ struct Fletcher {
         lo %= modValue
         hi %= modValue
 
-        for i in stride(from: vectors.startIndex, to: vectors.endIndex, by: 347) {
-            let chunk = vectors[i...].prefix(347)
+        for i in stride(from: vectors.startIndex, to: vectors.endIndex, by: self.adler32VectorsPerChunk) {
+            let chunk = vectors[i...].prefix(self.adler32VectorsPerChunk)
 
             hi &+= lo &* UInt64(truncatingIfNeeded: chunk.count &<< 4)
 
@@ -131,24 +134,61 @@ struct Fletcher {
 
             var col0 = SIMD8<UInt16>.zero
             var col1 = SIMD8<UInt16>.zero
+            var col2 = SIMD8<UInt16>.zero
+            var col3 = SIMD8<UInt16>.zero
+            var col4 = SIMD8<UInt16>.zero
+            var col5 = SIMD8<UInt16>.zero
+            var col6 = SIMD8<UInt16>.zero
+            var col7 = SIMD8<UInt16>.zero
 
-            for vec in chunk {
+            for i in stride(from: chunk.startIndex, to: chunk.endIndex, by: 4) where chunk.endIndex - i >= 4 {
                 vHi &+= vLo
 
-                vLo &+= SIMD4<UInt32>(truncatingIfNeeded: vec.lowHalf.lowHalf) &+
-                SIMD4<UInt32>(truncatingIfNeeded: vec.lowHalf.highHalf) &+
-                SIMD4<UInt32>(truncatingIfNeeded: vec.highHalf.lowHalf) &+
-                SIMD4<UInt32>(truncatingIfNeeded: vec.highHalf.highHalf)
+                let v1 = chunk[i]
+                let v2 = chunk[i + 1]
+                let v3 = chunk[i + 2]
+                let v4 = chunk[i + 3]
 
-                col0 &+= SIMD8<UInt16>(truncatingIfNeeded: vec.lowHalf)
-                col1 &+= SIMD8<UInt16>(truncatingIfNeeded: vec.highHalf)
+                let v1_lo = SIMD8<UInt16>(truncatingIfNeeded: v1.lowHalf)
+                let v1_hi = SIMD8<UInt16>(truncatingIfNeeded: v1.highHalf)
+                let v2_lo = SIMD8<UInt16>(truncatingIfNeeded: v2.lowHalf)
+                let v2_hi = SIMD8<UInt16>(truncatingIfNeeded: v2.highHalf)
+                let v3_lo = SIMD8<UInt16>(truncatingIfNeeded: v3.lowHalf)
+                let v3_hi = SIMD8<UInt16>(truncatingIfNeeded: v3.highHalf)
+                let v4_lo = SIMD8<UInt16>(truncatingIfNeeded: v4.lowHalf)
+                let v4_hi = SIMD8<UInt16>(truncatingIfNeeded: v4.highHalf)
+
+                let sum = ((v1_lo &+ v1_hi) &+ (v2_lo &+ v2_hi)) &+ ((v3_lo &+ v3_hi) &+ (v4_lo &+ v4_hi))
+
+                vLo &+= SIMD4<UInt32>(truncatingIfNeeded: sum.lowHalf) &+ SIMD4<UInt32>(truncatingIfNeeded: sum.highHalf)
+
+                col0 &+= v1_lo
+                col1 &+= v1_hi
+                col2 &+= v2_lo
+                col3 &+= v2_hi
+                col4 &+= v3_lo
+                col5 &+= v3_hi
+                col6 &+= v4_lo
+                col7 &+= v4_hi
             }
 
-            vHi &<<= 4
-            vHi &+= SIMD4<UInt32>(truncatingIfNeeded: col0.lowHalf) &* SIMD4<UInt32>(16, 15, 14, 13)
-            vHi &+= SIMD4<UInt32>(truncatingIfNeeded: col0.highHalf) &* SIMD4<UInt32>(12, 11, 10, 9)
-            vHi &+= SIMD4<UInt32>(truncatingIfNeeded: col1.lowHalf) &* SIMD4<UInt32>(8, 7, 6, 5)
-            vHi &+= SIMD4<UInt32>(truncatingIfNeeded: col1.highHalf) &* SIMD4<UInt32>(4, 3, 2, 1)
+            vHi &<<= 6
+            vHi &+= SIMD4<UInt32>(truncatingIfNeeded: col0.lowHalf) &* SIMD4<UInt32>(64, 63, 62, 61)
+            vHi &+= SIMD4<UInt32>(truncatingIfNeeded: col0.highHalf) &* SIMD4<UInt32>(60, 59, 58, 57)
+            vHi &+= SIMD4<UInt32>(truncatingIfNeeded: col1.lowHalf) &* SIMD4<UInt32>(56, 55, 54, 53)
+            vHi &+= SIMD4<UInt32>(truncatingIfNeeded: col1.highHalf) &* SIMD4<UInt32>(52, 51, 50, 49)
+            vHi &+= SIMD4<UInt32>(truncatingIfNeeded: col2.lowHalf) &* SIMD4<UInt32>(48, 47, 46, 45)
+            vHi &+= SIMD4<UInt32>(truncatingIfNeeded: col2.highHalf) &* SIMD4<UInt32>(44, 43, 42, 41)
+            vHi &+= SIMD4<UInt32>(truncatingIfNeeded: col3.lowHalf) &* SIMD4<UInt32>(40, 39, 38, 37)
+            vHi &+= SIMD4<UInt32>(truncatingIfNeeded: col3.highHalf) &* SIMD4<UInt32>(36, 35, 34, 33)
+            vHi &+= SIMD4<UInt32>(truncatingIfNeeded: col4.lowHalf) &* SIMD4<UInt32>(32, 31, 30, 29)
+            vHi &+= SIMD4<UInt32>(truncatingIfNeeded: col4.highHalf) &* SIMD4<UInt32>(28, 27, 26, 25)
+            vHi &+= SIMD4<UInt32>(truncatingIfNeeded: col5.lowHalf) &* SIMD4<UInt32>(24, 23, 22, 21)
+            vHi &+= SIMD4<UInt32>(truncatingIfNeeded: col5.highHalf) &* SIMD4<UInt32>(20, 19, 18, 17)
+            vHi &+= SIMD4<UInt32>(truncatingIfNeeded: col6.lowHalf) &* SIMD4<UInt32>(16, 15, 14, 13)
+            vHi &+= SIMD4<UInt32>(truncatingIfNeeded: col6.highHalf) &* SIMD4<UInt32>(12, 11, 10, 9)
+            vHi &+= SIMD4<UInt32>(truncatingIfNeeded: col7.lowHalf) &* SIMD4<UInt32>(8, 7, 6, 5)
+            vHi &+= SIMD4<UInt32>(truncatingIfNeeded: col7.highHalf) &* SIMD4<UInt32>(4, 3, 2, 1)
 
             lo = (lo &+ UInt64(truncatingIfNeeded: vLo.wrappedSum())) % modValue
             hi = (hi &+ UInt64(truncatingIfNeeded: vHi.wrappedSum())) % modValue
@@ -182,18 +222,22 @@ struct Fletcher {
     }
 
     @inline(__always)
-    private static func realignBuffer<Source, Dest>(_ buffer: UnsafeBufferPointer<Source>, to dest: Dest.Type) -> (
+    private static func realignBuffer<Source, Dest>(
+        _ buffer: UnsafeBufferPointer<Source>,
+        to dest: Dest.Type,
+        groupSize: Int
+    ) -> (
         prefix: UnsafeBufferPointer<Source>,
         aligned: UnsafeBufferPointer<Dest>,
         suffix: UnsafeBufferPointer<Source>
     ) {
-        let (prefix, aligned, suffix) = self.realignBuffer(UnsafeRawBufferPointer(buffer), to: dest)
+        let (prefix, aligned, suffix) = self.realignBuffer(UnsafeRawBufferPointer(buffer), to: dest, groupSize: groupSize)
 
         return (prefix.assumingMemoryBound(to: Source.self), aligned, suffix.assumingMemoryBound(to: Source.self))
     }
 
     @inline(__always)
-    private static func realignBuffer<Dest>(_ buffer: UnsafeRawBufferPointer, to dest: Dest.Type) -> (
+    private static func realignBuffer<Dest>(_ buffer: UnsafeRawBufferPointer, to dest: Dest.Type, groupSize: Int) -> (
         prefix: UnsafeRawBufferPointer,
         aligned: UnsafeBufferPointer<Dest>,
         suffix: UnsafeRawBufferPointer
@@ -209,7 +253,8 @@ struct Fletcher {
         let endAddress = baseAddress + buffer.count
 
         let alignedStart = min(endAddress, baseAddress.alignedUp(for: Dest.self))
-        let count = (endAddress - alignedStart) / MemoryLayout<Dest>.stride
+        let ungroupedCount = (endAddress - alignedStart) / MemoryLayout<Dest>.stride
+        let count = ungroupedCount - (ungroupedCount % groupSize)
 
         let suffixStart = alignedStart + count &* MemoryLayout<Dest>.stride
 

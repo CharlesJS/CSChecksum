@@ -169,6 +169,18 @@ let fixtures: [Fixture] = [
             .posix: (0x4edc3f86, 4),
         ],
         dataChecksums: [:]
+    ),
+    Fixture(
+        name: "opaque.rgba",
+        intChecksums: [
+            .adler32: (0x6423f41e, 4),
+            .crc32: (0x88d3cb77, 4),
+            .crc32c: (0x5fe49f05, 4),
+            .fletcher64(withCheckBytes: true): (0x2e91dca2bce1d45f, 8),
+            .fletcher64(withCheckBytes: false): (0x2e91dca2148c4efe, 8),
+            .posix: (0x684c98ad, 4)
+        ],
+        dataChecksums: [:]
     )
 ]
 
@@ -230,6 +242,8 @@ func testDataChecksums(fixture: Fixture) throws {
     var adler32 = CSChecksum(algorithm: .adler32)
     var crc32 = CSChecksum(algorithm: .crc32)
     var crc32c = CSChecksum(algorithm: .crc32c)
+    var fletcherWithCheckBytes = CSChecksum(algorithm: .fletcher64(withCheckBytes: true))
+    var fletcherWithoutCheckBytes = CSChecksum(algorithm: .fletcher64(withCheckBytes: false))
     var posix = CSChecksum(algorithm: .posix)
 #if Crypto
     var md5 = CSChecksum(algorithm: .md5)
@@ -250,6 +264,8 @@ func testDataChecksums(fixture: Fixture) throws {
         adler32.update(withInputData: chunk)
         crc32.update(withInputData: chunk)
         crc32c.update(withInputData: chunk)
+        fletcherWithCheckBytes.update(withInputData: chunk)
+        fletcherWithoutCheckBytes.update(withInputData: chunk)
         posix.update(withInputData: chunk)
 #if Crypto
         md5.update(withInputData: chunk)
@@ -268,6 +284,8 @@ func testDataChecksums(fixture: Fixture) throws {
     adler32.update(withInputData: Data())
     crc32.update(withInputData: Data())
     crc32c.update(withInputData: Data())
+    fletcherWithCheckBytes.update(withInputData: Data())
+    fletcherWithoutCheckBytes.update(withInputData: Data())
     posix.update(withInputData: Data())
 #if Crypto
     md5.update(withInputData: Data())
@@ -306,6 +324,8 @@ func testDataChecksums(fixture: Fixture) throws {
         .adler32: Data(adler32.finalize()),
         .crc32: Data(crc32.finalize()),
         .crc32c: Data(crc32c.finalize()),
+        .fletcher64(withCheckBytes: true): Data(fletcherWithCheckBytes.finalize()),
+        .fletcher64(withCheckBytes: false): Data(fletcherWithoutCheckBytes.finalize()),
         .posix: Data(posix.finalize()),
     ].merging(cryptoChecksums) { $1 }
 
@@ -314,7 +334,7 @@ func testDataChecksums(fixture: Fixture) throws {
             if checksumData != expected {
                 print("failure for \(algorithm)")
             }
-            
+
             #expect(checksumData == expected)
             #expect(Data(CSChecksum.checksum(for: data, algorithm: algorithm)) == expected)
             #expect(Data(try CSChecksum.checksum(at: FilePath(url.path), algorithm: algorithm)) == expected)
@@ -378,6 +398,8 @@ func testNonContiguous(fixture: Fixture) throws {
     var adler32 = CSChecksum(algorithm: .adler32)
     var crc32 = CSChecksum(algorithm: .crc32)
     var crc32c = CSChecksum(algorithm: .crc32c)
+    var fletcherWithCheckBytes = CSChecksum(algorithm: .fletcher64(withCheckBytes: true))
+    var fletcherWithoutCheckBytes = CSChecksum(algorithm: .fletcher64(withCheckBytes: false))
     var posix = CSChecksum(algorithm: .posix)
 
     let handle = try FileHandle(forReadingFrom: url)
@@ -389,6 +411,8 @@ func testNonContiguous(fixture: Fixture) throws {
         adler32.update(withInputData: nonContiguousChunk)
         crc32.update(withInputData: nonContiguousChunk)
         crc32c.update(withInputData: nonContiguousChunk)
+        fletcherWithCheckBytes.update(withInputData: nonContiguousChunk)
+        fletcherWithoutCheckBytes.update(withInputData: nonContiguousChunk)
         posix.update(withInputData: nonContiguousChunk)
     }
 
@@ -396,6 +420,8 @@ func testNonContiguous(fixture: Fixture) throws {
         .adler32: Data(adler32.finalize()),
         .crc32: Data(crc32.finalize()),
         .crc32c: Data(crc32c.finalize()),
+        .fletcher64(withCheckBytes: true): Data(fletcherWithCheckBytes.finalize()),
+        .fletcher64(withCheckBytes: false): Data(fletcherWithoutCheckBytes.finalize()),
         .posix: Data(posix.finalize()),
     ]
 
