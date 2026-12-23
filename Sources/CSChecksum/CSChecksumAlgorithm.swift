@@ -12,15 +12,25 @@ public enum CSChecksumAlgorithm: Codable, CustomStringConvertible, Hashable, Sen
     case crc32c
     case fletcher64(withCheckBytes: Bool)
 #if Crypto
-    case md5     // WARNING: Not secure. Included for use in parsing legacy file types only.
-    case sha1    // WARNING: Not secure. Included for use in parsing legacy file types only.
+    case md5     /// WARNING: Not secure. Included for use in parsing legacy file types only.
+    case sha1    /// WARNING: Not secure. Included for use in parsing legacy file types only.
     case sha256
+    case sha384
     case sha512
 
+    case sha3_256 /// Note: available on macOS / iOS 26.0 and higher only
+    case sha3_384 /// Note: available on macOS / iOS 26.0 and higher only
+    case sha3_512 /// Note: available on macOS / iOS 26.0 and higher only
+
+    /// WARNING: on macOS, SHA512/256 currently uses a janky, slow, potentially insecure hand-written algorithm.
+    /// It is here solely so that it is possible to verify file formats that use SHA-512/256 signatures.
+    /// For serious cryptographic needs, please use another algorithm.
+    case sha512_256
+
+
 #if canImport(CommonCrypto)
-    case md2     // WARNING: Not secure. Included for use in parsing legacy file types only.
+    case md2     /// WARNING: Not secure. Included for use in parsing legacy file types only.
     case sha224
-    case sha384
 #endif
 #endif
 
@@ -40,18 +50,26 @@ public enum CSChecksumAlgorithm: Codable, CustomStringConvertible, Hashable, Sen
         case .md5:
             return "MD5"
         case .sha1:
-            return "SHA1"
+            return "SHA-1"
         case .sha256:
-            return "SHA256"
+            return "SHA-256"
+        case .sha384:
+            return "SHA-384"
         case .sha512:
-            return "SHA512"
+            return "SHA-512"
+        case .sha512_256:
+            return "SHA-512/256"
+        case .sha3_256:
+            return "SHA3-256"
+        case .sha3_384:
+            return "SHA3-384"
+        case .sha3_512:
+            return "SHA3-512"
 #if canImport(CommonCrypto)
         case .md2:
             return "MD2"
         case .sha224:
-            return "SHA224"
-        case .sha384:
-            return "SHA384"
+            return "SHA-224"
 #endif
 #endif
         }
