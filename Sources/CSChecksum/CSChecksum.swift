@@ -263,6 +263,15 @@ public struct CSChecksum<Raw: RawValue>: ~Copyable {
     }
 #endif
 
+    public mutating func update(withInputData data: some Collection<CChar>) {
+        if data.withContiguousStorageIfAvailable({ self.update(withBytes: UnsafeRawBufferPointer($0)) }) == nil {
+            withUnsafeTemporaryAllocation(byteCount: data.count, alignment: 1) {
+                let bytes = $0.initializeMemory(as: CChar.self, fromContentsOf: data)
+                self.update(withBytes: UnsafeRawBufferPointer(bytes))
+            }
+        }
+    }
+
     public mutating func update(withInputData data: some Collection<UInt8>) {
         if data.withContiguousStorageIfAvailable({ self.update(withBytes: UnsafeRawBufferPointer($0)) }) == nil {
             withUnsafeTemporaryAllocation(byteCount: data.count, alignment: 1) {

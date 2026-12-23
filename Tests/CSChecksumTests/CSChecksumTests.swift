@@ -345,6 +345,56 @@ func testDataChecksums(fixture: Fixture) throws {
     }
 }
 
+@Test(arguments: fixtures)
+func testCCharInputData(fixture: Fixture) throws {
+    let url = fixture.url
+
+    var adler32 = CSChecksum.adler32()
+    var crc32 = CSChecksum.crc32()
+    var crc32c = CSChecksum.crc32c()
+    var fletch64Check = CSChecksum.fletcher64(withCheckBytes: true)
+    var posix = CSChecksum.posix()
+
+    let handle = try FileHandle(forReadingFrom: url)
+    defer { _ = try? handle.close() }
+
+    while let chunk = try handle.read(upToCount: 1024)?.map({ CChar(bitPattern: $0) }), !chunk.isEmpty {
+        adler32.update(withInputData: chunk)
+        crc32.update(withInputData: chunk)
+        crc32c.update(withInputData: chunk)
+        fletch64Check.update(withInputData: chunk)
+        posix.update(withInputData: chunk)
+    }
+
+    // updating with an empty data should have no effect on the result
+    adler32.update(withInputData: [] as [CChar])
+    crc32.update(withInputData: [] as [CChar])
+    crc32c.update(withInputData: [] as [CChar])
+    fletch64Check.update(withInputData: [] as [CChar])
+    posix.update(withInputData: [] as [CChar])
+
+    let checksums: [CSChecksumAlgorithm: (UInt, Int)] = [
+        .adler32: (UInt(adler32.finalize()), 4),
+        .crc32: (UInt(crc32.finalize()), 4),
+        .crc32c: (UInt(crc32c.finalize()), 4),
+        .fletcher64(withCheckBytes: true): (UInt(fletch64Check.finalize()), 8),
+        .posix: (UInt(posix.finalize()), 4),
+    ]
+
+    for (algorithm, checksum) in checksums {
+        if let expected = fixture.intChecksums[algorithm] {
+            if checksum != expected {
+                print("failure for \(algorithm)")
+            }
+
+            #expect(
+                checksum == expected,
+                "\(algorithm.description): expected \(String(expected.0, radix: 16)), got \(String(checksum.0, radix: 16))"
+            )
+        }
+    }
+}
+
 #if canImport(Darwin)
 @available(macOS 12.0, *)
 @Test(arguments: fixtures)
