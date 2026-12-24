@@ -19,6 +19,10 @@ import CommonCrypto
 #endif
 #endif
 
+#if canImport(CryptoExtras)
+import CryptoExtras
+#endif
+
 #if Foundation
 #if canImport(FoundationEssentials)
 import FoundationEssentials
@@ -43,7 +47,9 @@ public struct CSChecksum<Raw: RawValue>: ~Copyable {
         case crypto(any HashFunction)
 #if canImport(CommonCrypto)
         case sha224(UnsafeMutablePointer<CC_SHA256_CTX>)
-        case sha384(UnsafeMutablePointer<CC_SHA512_CTX>)
+#endif
+#if !canImport(CryptoExtras)
+        case sha512_256(SHA512_256)
 #endif
 #endif
     }
@@ -175,10 +181,22 @@ public struct CSChecksum<Raw: RawValue>: ~Copyable {
 
 #if Crypto
     public static func sha256() -> Self where Raw == ContiguousArray<UInt8> { .init(algorithm: .sha256) }
+    public static func sha384() -> Self where Raw == ContiguousArray<UInt8> { .init(algorithm: .sha384) }
     public static func sha512() -> Self where Raw == ContiguousArray<UInt8> { .init(algorithm: .sha512) }
+
+    /// WARNING: on macOS, SHA512/256 currently uses a janky, slow, potentially insecure hand-written algorithm.
+    /// It is here solely so that it is possible to verify file formats that use SHA-512/256 signatures.
+    /// For serious cryptographic needs, please use another algorithm.
+    public static func sha512_256() -> Self where Raw == ContiguousArray<UInt8> { .init(algorithm: .sha512_256) }
+
+    @available(macOS 26.0, iOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *)
+    public static func sha3_256() -> Self where Raw == ContiguousArray<UInt8> { .init(algorithm: .sha3_256) }
+    @available(macOS 26.0, iOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *)
+    public static func sha3_384() -> Self where Raw == ContiguousArray<UInt8> { .init(algorithm: .sha3_384) }
+    @available(macOS 26.0, iOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *)
+    public static func sha3_512() -> Self where Raw == ContiguousArray<UInt8> { .init(algorithm: .sha3_512) }
 #if canImport(CommonCrypto)
     public static func sha224() -> Self where Raw == ContiguousArray<UInt8> { .init(algorithm: .sha224) }
-    public static func sha384() -> Self where Raw == ContiguousArray<UInt8> { .init(algorithm: .sha384) }
 #endif
 #endif
 
@@ -215,8 +233,34 @@ public struct CSChecksum<Raw: RawValue>: ~Copyable {
             self.backing = .crypto(Insecure.SHA1())
         case .sha256:
             self.backing = .crypto(SHA256())
+        case .sha384:
+            self.backing = .crypto(SHA384())
         case .sha512:
             self.backing = .crypto(SHA512())
+        case .sha512_256:
+#if canImport(CryptoExtras)
+            self.backing = .crypto(SHA512256())
+#else
+            self.backing = .sha512_256(SHA512_256())
+#endif
+        case .sha3_256:
+            if #available(macOS 26.0, iOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
+                self.backing = .crypto(SHA3_256())
+            } else {
+                fatalError("This feature requires macOS/iOS/etc 26 or later")
+            }
+        case .sha3_384:
+            if #available(macOS 26.0, iOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
+                self.backing = .crypto(SHA3_384())
+            } else {
+                fatalError("This feature requires macOS/iOS/etc 26 or later")
+            }
+        case .sha3_512:
+            if #available(macOS 26.0, iOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
+                self.backing = .crypto(SHA3_512())
+            } else {
+                fatalError("This feature requires macOS/iOS/etc 26 or later")
+            }
 #if canImport(CommonCrypto)
         case .md2:
             self.backing = .rawPointer(deprecatedStuff.md2Init(), deprecatedStuff.md2Finalize)
@@ -224,10 +268,6 @@ public struct CSChecksum<Raw: RawValue>: ~Copyable {
             let ctx = UnsafeMutablePointer<CC_SHA256_CTX>.allocate(capacity: 1)
             CC_SHA224_Init(ctx)
             self.backing = .sha224(ctx)
-        case .sha384:
-            let ctx = UnsafeMutablePointer<CC_SHA512_CTX>.allocate(capacity: 1)
-            CC_SHA384_Init(ctx)
-            self.backing = .sha384(ctx)
 #endif
 #endif
         }
@@ -237,17 +277,19 @@ public struct CSChecksum<Raw: RawValue>: ~Copyable {
         switch self.backing {
         case .adler32, .data, .bsd, .fletcher64, .fusionCRC32, .fusionCRC32C, .tabularCRC32:
             break
-        case let .rawPointer(ptr, finalize):
+        case .rawPointer(let ptr, let finalize):
             _ = finalize(ptr)
             ptr.deallocate()
 #if Crypto
         case .crypto:
             break
 #if canImport(CommonCrypto)
-        case let .sha224(ptr):
+        case .sha224(let ptr):
             ptr.deallocate()
-        case let .sha384(ptr):
-            ptr.deallocate()
+#endif
+#if !canImport(CryptoExtras)
+        case  .sha512_256:
+            break
 #endif
 #endif
         }
@@ -290,10 +332,10 @@ public struct CSChecksum<Raw: RawValue>: ~Copyable {
         case .fletcher64, .posix:
             Int.max
 #if Crypto
-        case .md5, .sha1, .sha256, .sha512:
+        case .md5, .sha1, .sha256, .sha384, .sha512, .sha512_256, .sha3_256, .sha3_384, .sha3_512:
             Int.max
 #if canImport(CommonCrypto)
-        case .md2, .sha224, .sha384:
+        case .md2, .sha224:
             Int(CC_LONG.max)
 #endif
 #endif
@@ -356,8 +398,10 @@ public struct CSChecksum<Raw: RawValue>: ~Copyable {
             deprecatedStuff.md2Update(ctx: ctx, ptr: ptr, count: bytes.count)
         case (.sha224, .sha224(let ctx)):
             CC_SHA224_Update(ctx, ptr, CC_LONG(bytes.count))
-        case (.sha384, .sha384(let ctx)):
-            CC_SHA384_Update(ctx, ptr, CC_LONG(bytes.count))
+#endif
+#if !canImport(CryptoExtras)
+        case (_, .sha512_256(let sha)):
+            sha.update(data: bytes)
 #endif
 #endif
         default:
@@ -391,9 +435,9 @@ public struct CSChecksum<Raw: RawValue>: ~Copyable {
             return Raw(checksumInteger: cksum)
         case .tabularCRC32(let cksum, _):
             return Raw(checksumInteger: cksum)
-        case let .bsd(state):
+        case .bsd(let state):
             return Raw(checksumInteger: state.crc)
-        case let .rawPointer(ctx, finalize):
+        case .rawPointer(let ctx, let finalize):
             let data = finalize(ctx)
             self.backing = .data(data)
             return Raw(checksumBytes: data)
@@ -401,23 +445,20 @@ public struct CSChecksum<Raw: RawValue>: ~Copyable {
         case .crypto(let hashFunction):
             return Raw(checksumBytes: ContiguousArray(hashFunction.finalize()))
 #if canImport(CommonCrypto)
-        case let .sha224(ctx):
+        case .sha224(let ctx):
             let data = makeData(count: Int(CC_SHA224_DIGEST_LENGTH)) { _ = CC_SHA224_Final($0, ctx) }
 
             ctx.deallocate()
             self.backing = .data(data)
 
             return Raw(checksumBytes: data)
-        case let .sha384(ctx):
-            let data = makeData(count: Int(CC_SHA384_DIGEST_LENGTH)) { _ = CC_SHA384_Final($0, ctx) }
-
-            ctx.deallocate()
-            self.backing = .data(data)
-
-            return Raw(checksumBytes: data)
+#endif
+#if !canImport(CryptoExtras)
+        case .sha512_256(let sha):
+            return Raw(checksumBytes: sha.finalize())
 #endif
 #endif
-        case let .data(data):
+        case .data(let data):
             return Raw(checksumBytes: data)
         }
     }
